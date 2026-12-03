@@ -32,8 +32,22 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       sendResponse({ running, tabId: activeTabId });
       return;
     case "UPDATE_SUBTITLES":
+    case "UPDATE_SPEAKER":
       relayToTab(msg);
       return;
+    case "SPEAKER_CUE":
+      setCueSpeaker(msg.seq, msg.speaker);
+      return;
+    case "VOICE_COMMAND":
+      // Popup → Voices tab; only the local pipeline knows voices.
+      if (!running || activeBackend !== "local") {
+        sendResponse({ ok: false, error: "Start the local backend first" });
+        return;
+      }
+      chrome.runtime
+        .sendMessage({ target: "offscreen", action: "VOICE_COMMAND", command: msg.command })
+        .then(sendResponse, (e) => sendResponse({ ok: false, error: String(e.message || e) }));
+      return true;
     case "COST_UPDATE":
       // Offscreen documents can't use chrome.storage; persist for them.
       if (typeof msg.payload?.totalUsd === "number") {
@@ -201,7 +215,11 @@ function appendDebugLog(line) {
 // chrome.storage.local so it outlives the offscreen document and the
 // popup; each Start begins a new log. Serialized like the debug log.
 let cueChain = Promise.resolve();
+// Speaker names that arrived before their cue (the cue waits for its
+// window's end time); applied when the cue is appended.
+const pendingSpeakers = new Map();
 function resetSubtitleLog() {
+  pendingSpeakers.clear();
   cueChain = cueChain.then(() =>
     chrome.storage.local.set({ subtitleLog: [], subtitleLogStartedAt: Date.now() })
   );
@@ -218,8 +236,27 @@ function appendCue(cue) {
         same.jp = [same.jp, cue.jp].filter(Boolean).join(" ");
         same.en = [same.en, cue.en].filter(Boolean).join(" ");
       } else {
+        if (pendingSpeakers.has(cue.seq)) {
+          cue.speaker = pendingSpeakers.get(cue.seq);
+          pendingSpeakers.delete(cue.seq);
+        }
         subtitleLog.push(cue);
       }
+      await chrome.storage.local.set({ subtitleLog });
+    })
+    .catch((e) => appendDebugLog(`subtitle file write failed: ${e.message || e}`));
+}
+function setCueSpeaker(seq, speaker) {
+  if (!Number.isInteger(seq) || typeof speaker !== "string" || !speaker) return;
+  cueChain = cueChain
+    .then(async () => {
+      const { subtitleLog = [] } = await chrome.storage.local.get("subtitleLog");
+      const cue = subtitleLog.findLast((c) => c.seq === seq);
+      if (!cue) {
+        pendingSpeakers.set(seq, speaker);
+        return;
+      }
+      cue.speaker = speaker;
       await chrome.storage.local.set({ subtitleLog });
     })
     .catch((e) => appendDebugLog(`subtitle file write failed: ${e.message || e}`));

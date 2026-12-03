@@ -63,3 +63,18 @@ test("translation only: one line per cue, cues without a translation skipped", (
   // default keeps both lines and the JP-only cue
   assert.match(buildSrt(cues), /うん/);
 });
+
+test("speaker name prefixes the cue's first line, in both modes", () => {
+  const cues = [
+    { start: 1, end: 3, jp: "こんにちは", en: "Hello", speaker: "Pekora" },
+    { start: 4, end: 6, jp: "", en: "EN only", speaker: "Speaker 2" },
+    { start: 7, end: 9, jp: "うん", en: "Yeah" }, // unlabeled
+  ];
+  assert.equal(
+    buildSrt(cues),
+    "1\r\n00:00:01,000 --> 00:00:03,000\r\nPekora: こんにちは\r\nHello\r\n\r\n" +
+      "2\r\n00:00:04,000 --> 00:00:06,000\r\nSpeaker 2: EN only\r\n\r\n" +
+      "3\r\n00:00:07,000 --> 00:00:09,000\r\nうん\r\nYeah\r\n"
+  );
+  assert.match(buildSrt(cues, { translationOnly: true }), /^1\r\n00:00:01,000 --> 00:00:03,000\r\nPekora: Hello\r\n/);
+});

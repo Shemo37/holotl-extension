@@ -27,7 +27,11 @@
   const msgEl = document.createElement("div");
   msgEl.id = "holotl-status-msg";
 
-  box.append(statusDot, jpEl, enEl, msgEl);
+  // Who said the line (HOLOTLLOCAL speaker names).
+  const speakerEl = document.createElement("div");
+  speakerEl.id = "holotl-speaker";
+
+  box.append(statusDot, speakerEl, jpEl, enEl, msgEl);
   (document.body || document.documentElement).appendChild(box);
 
   // Keep in sync with config.js (this plain script can't import the
@@ -82,6 +86,7 @@
     jpEl.style.textShadow = shadow;
     enEl.style.textShadow = shadow;
     box.style.background = `rgba(10, 10, 14, ${appearance.bgOpacity / 100})`;
+    speakerEl.style.background = box.style.background;
     layout();
   }
 
@@ -157,16 +162,37 @@
   let pendingSub = null;
   let pendingTimer = null;
 
-  function renderSubtitles(jp, en) {
+  // Speaker names arrive a moment after their line, keyed by utterance id;
+  // the tag shows only while that line is the one on screen.
+  const SPEAKERS_KEPT = 30;
+  const speakers = new Map(); // utteranceId -> {name, color}
+  let shownUtterance = null;
+
+  function applySpeakerTag() {
+    const s = shownUtterance === null ? null : speakers.get(shownUtterance);
+    speakerEl.textContent = s?.name || "";
+    speakerEl.style.color = /^#[0-9a-fA-F]{6}$/.test(s?.color || "") ? s.color : "";
+  }
+
+  function onSpeaker(payload) {
+    if (!Number.isInteger(payload?.utteranceId)) return;
+    speakers.set(payload.utteranceId, { name: payload.name, color: payload.color });
+    if (speakers.size > SPEAKERS_KEPT) speakers.delete(speakers.keys().next().value);
+    if (payload.utteranceId === shownUtterance) applySpeakerTag();
+  }
+
+  function renderSubtitles(jp, en, utteranceId = null) {
     jpEl.textContent = jp || "";
     enEl.textContent = en || "";
     msgEl.textContent = "";
     fitText(jpEl);
     fitText(enEl);
+    shownUtterance = Number.isInteger(utteranceId) ? utteranceId : null;
+    applySpeakerTag();
     shownAt = Date.now();
   }
 
-  function showSubtitles(jp, en) {
+  function showSubtitles(jp, en, utteranceId = null) {
     // Translation only: a line without a translation has nothing to show.
     if (!showJp && !en) return;
     const heldFor = Date.now() - shownAt;
@@ -175,15 +201,15 @@
       clearTimeout(pendingTimer);
       pendingTimer = null;
       pendingSub = null;
-      renderSubtitles(jp, en);
+      renderSubtitles(jp, en, utteranceId);
       return;
     }
-    pendingSub = { jp, en };
+    pendingSub = { jp, en, utteranceId };
     if (!pendingTimer) {
       pendingTimer = setTimeout(() => {
         pendingTimer = null;
         if (pendingSub) {
-          renderSubtitles(pendingSub.jp, pendingSub.en);
+          renderSubtitles(pendingSub.jp, pendingSub.en, pendingSub.utteranceId);
           pendingSub = null;
         }
       }, MIN_DISPLAY_MS - heldFor);
@@ -197,6 +223,9 @@
     jpEl.textContent = "";
     enEl.textContent = "";
     shownAt = 0;
+    shownUtterance = null;
+    speakers.clear();
+    applySpeakerTag();
   }
 
   function showStatus(status, message) {
@@ -227,7 +256,9 @@
 
   function onMessage(msg, _sender, sendResponse) {
     if (msg?.action === "UPDATE_SUBTITLES") {
-      showSubtitles(msg.payload?.jp, msg.payload?.en);
+      showSubtitles(msg.payload?.jp, msg.payload?.en, msg.payload?.utteranceId ?? null);
+    } else if (msg?.action === "UPDATE_SPEAKER") {
+      onSpeaker(msg.payload);
     } else if (msg?.action === "STATUS_UPDATE") {
       showStatus(msg.payload?.status, msg.payload?.message);
     } else if (msg?.action === "GET_VIDEO_TIME") {

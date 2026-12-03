@@ -215,3 +215,38 @@ test("each utterance goes out as a 4-byte LE id + the PCM16 bytes", () => {
   assert.equal(new DataView(sent.buffer).getUint32(0, true), 258);
   assert.deepEqual([...new Int16Array(sent.buffer.slice(4))], [1000, -2000, 3000]);
 });
+
+test("speaker and voices messages reach their callbacks, sanitized", () => {
+  const speakers = [];
+  const voices = [];
+  const { client, sockets } = makeClient({
+    onSpeaker: (s) => speakers.push(s),
+    onVoices: (v) => voices.push(v),
+  });
+  client.connect();
+  sockets[0].open();
+  sockets[0].message({ type: "speaker", utterance_id: 7, name: "Pekora", color: "#FF6B6B", score: 0.71 });
+  sockets[0].message({ type: "speaker", utterance_id: 8, name: null, color: null, score: null });
+  sockets[0].message({ type: "voices", available: true, voices: [{ name: "Pekora" }], enrolling: null, message: null });
+  sockets[0].message({ type: "voices", available: false, message: "Speaker labels are off" });
+  assert.deepEqual(speakers, [
+    { utteranceId: 7, name: "Pekora", color: "#FF6B6B", score: 0.71 },
+    { utteranceId: 8, name: null, color: null, score: null },
+  ]);
+  assert.deepEqual(voices[0], { available: true, voices: [{ name: "Pekora" }], enrolling: null, message: null });
+  assert.deepEqual(voices[1], { available: false, voices: [], enrolling: null, message: "Speaker labels are off" });
+});
+
+test("voiceCommand sends known commands only, and only while open", () => {
+  const { client, sockets } = makeClient();
+  client.connect();
+  assert.equal(client.voiceCommand({ type: "voices" }), false); // not open yet
+  sockets[0].open();
+  const before = sockets[0].sent.length; // the hello
+  assert.equal(client.voiceCommand({ type: "enroll", name: "Miko", seconds: 30 }), true);
+  assert.equal(client.voiceCommand({ type: "hello", target_lang: "th" }), false);
+  assert.equal(client.voiceCommand(null), false);
+  assert.deepEqual(sockets[0].sent.slice(before).map((m) => JSON.parse(m)), [
+    { type: "enroll", name: "Miko", seconds: 30 },
+  ]);
+});

@@ -112,6 +112,7 @@ async function init() {
 const tabs = [
   { btn: $("tab-btn-appearance"), panel: $("tab-appearance") },
   { btn: $("tab-btn-detection"), panel: $("tab-detection") },
+  { btn: $("tab-btn-voices"), panel: $("tab-voices") },
   { btn: $("tab-btn-debug"), panel: $("tab-debug") },
 ];
 for (const tab of tabs) {
@@ -120,8 +121,101 @@ for (const tab of tabs) {
       t.btn.classList.toggle("active", t === tab);
       t.panel.hidden = t !== tab;
     }
+    if (tab.panel.id === "tab-voices") voiceCommand({ type: "voices" });
   });
 }
+
+// ---- voices tab (HOLOTLLOCAL speaker names) ----
+
+const NOT_RUNNING =
+  "Start the local backend, with \"speaker_labels\": true in HOLOTLLOCAL, " +
+  "to name voices.";
+const SAFE_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+// The server answers every command with a VOICES broadcast (rendered
+// below); only a failure to reach it is reported here.
+async function voiceCommand(command) {
+  const res = await chrome.runtime.sendMessage({ action: "VOICE_COMMAND", command });
+  if (!res?.ok) {
+    $("voices-status").textContent =
+      res?.error === "Start the local backend first" ? NOT_RUNNING : res?.error || NOT_RUNNING;
+  }
+  return !!res?.ok;
+}
+
+function renderVoices({ available, voices = [], enrolling, message }) {
+  const list = $("voices-list");
+  // The list is rebuilt on every update (a new "Speaker N", each learning
+  // step): keep what the user is typing into a Save field.
+  const typed = new Map(
+    [...list.querySelectorAll("input[data-label]")].map((i) => [i.dataset.label, i.value])
+  );
+  const focused = list.contains(document.activeElement)
+    ? document.activeElement.dataset.label
+    : undefined;
+  list.replaceChildren();
+  $("voices-status").textContent =
+    message || (available ? (voices.length ? "" : "No voices yet.") : NOT_RUNNING);
+  for (const v of voices) {
+    const li = document.createElement("li");
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.style.background = SAFE_COLOR.test(v.color || "") ? v.color : "#9ca3af";
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = v.name;
+    const kind = document.createElement("span");
+    kind.className = "kind";
+    kind.textContent = v.enrolled ? `${Math.round(v.seconds)}s` : "this session";
+    li.append(dot, name, kind);
+    if (v.enrolled) {
+      // Two clicks: a deleted profile is gone for good.
+      const del = document.createElement("button");
+      del.textContent = "Delete";
+      del.addEventListener("click", () => {
+        if (del.textContent === "Delete") {
+          del.textContent = "Sure?";
+          setTimeout(() => (del.textContent = "Delete"), 3000);
+          return;
+        }
+        voiceCommand({ type: "delete_voice", name: v.name });
+      });
+      li.append(del);
+    } else {
+      const input = document.createElement("input");
+      input.placeholder = "name";
+      input.maxLength = 40;
+      input.dataset.label = v.name;
+      input.value = typed.get(v.name) || "";
+      const save = document.createElement("button");
+      save.textContent = "Save";
+      save.addEventListener("click", () => {
+        if (input.value.trim()) {
+          voiceCommand({ type: "name_speaker", label: v.name, name: input.value.trim() });
+        }
+      });
+      li.append(input, save);
+    }
+    list.append(li);
+    if (!v.enrolled && v.name === focused) li.querySelector("input").focus();
+  }
+  $("voice-progress").textContent = enrolling
+    ? `Learning ${enrolling.name}: ${Math.round(enrolling.collected)} / ` +
+      `${Math.round(enrolling.target)} s of speech (only ${enrolling.name} talking)`
+    : "";
+  $("voice-cancel").hidden = !enrolling;
+}
+
+$("voice-learn").addEventListener("click", () => {
+  const name = $("voice-name").value.trim();
+  if (!name) {
+    $("voices-status").textContent = "Type a name first.";
+    return;
+  }
+  voiceCommand({ type: "enroll", name, seconds: 30 });
+});
+
+$("voice-cancel").addEventListener("click", () => voiceCommand({ type: "enroll_cancel" }));
 
 // ---- main controls ----
 
@@ -330,6 +424,8 @@ chrome.runtime.onMessage.addListener((msg) => {
     );
   } else if (msg?.action === "DEBUG_LOG") {
     appendLogLine(msg.payload?.line || "");
+  } else if (msg?.action === "VOICES") {
+    renderVoices(msg.payload || {});
   }
 });
 
