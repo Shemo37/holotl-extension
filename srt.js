@@ -2,7 +2,8 @@
 // {seq, start, end, jp, en}, times in seconds of the page video's
 // playback position. One cue per subtitle, Japanese line above the
 // translation like the overlay, or the translation alone
-// (translationOnly, popup → Show: Translation only).
+// (translationOnly, popup → Show: Translation only). A cue's speaker name
+// (HOLOTLLOCAL speaker names) prefixes its first line as "Name: ".
 
 // Short utterances still need reading time on screen.
 export const MIN_CUE_S = 1.0;
@@ -27,9 +28,9 @@ export function buildSrt(cues, { translationOnly = false } = {}) {
     // begins instead.
     const next = usable[i + 1];
     if (next && next.start > cue.start) end = Math.min(end, next.start);
-    const text = translationOnly
-      ? cue.en
-      : [cue.jp, cue.en].filter(Boolean).join("\r\n");
+    const lines = translationOnly ? [cue.en] : [cue.jp, cue.en].filter(Boolean);
+    if (cue.speaker) lines[0] = `${cue.speaker}: ${lines[0]}`;
+    const text = lines.join("\r\n");
     return `${i + 1}\r\n${formatSrtTime(cue.start)} --> ${formatSrtTime(end)}\r\n${text}`;
   });
   return blocks.length ? blocks.join("\r\n\r\n") + "\r\n" : "";

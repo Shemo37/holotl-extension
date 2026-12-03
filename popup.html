@@ -186,6 +186,58 @@
         background: #3b3b4a;
         width: 100%;
       }
+
+      /* voices tab */
+      #voices-status,
+      #voice-progress {
+        color: #a3a3b2;
+        font-size: 12px;
+        margin: 2px 0 6px;
+      }
+      #voices-list {
+        list-style: none;
+        margin: 0 0 8px;
+        padding: 0;
+      }
+      #voices-list li {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 0;
+        border-bottom: 1px solid #2a2a35;
+      }
+      #voices-list .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        flex: none;
+      }
+      #voices-list .name {
+        flex: 1;
+        color: #e6e6ec;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #voices-list .kind {
+        color: #a3a3b2;
+        font-size: 11px;
+      }
+      #voices-list input {
+        width: 86px;
+        padding: 3px 5px;
+      }
+      #voices-list button,
+      #voice-learn,
+      #voice-cancel {
+        background: #3b3b4a;
+        padding: 4px 8px;
+        font-size: 12px;
+      }
+      #voice-cancel {
+        margin-top: 4px;
+        width: 100%;
+      }
     </style>
   </head>
   <body>
@@ -247,6 +299,7 @@
     <div class="tabbar">
       <button id="tab-btn-appearance" class="active">Appearance</button>
       <button id="tab-btn-detection">Detection</button>
+      <button id="tab-btn-voices">Voices</button>
       <button id="tab-btn-debug">Debug</button>
     </div>
 
@@ -309,6 +362,19 @@
         <input id="max-active" type="range" min="2" max="30" step="0.5" />
       </div>
       <button id="reset-vad">Reset to defaults</button>
+    </div>
+
+    <div id="tab-voices" class="tabpanel" hidden>
+      <div id="voices-status"></div>
+      <ul id="voices-list"></ul>
+      <label for="voice-name">Learn a voice</label>
+      <div class="row">
+        <input id="voice-name" type="text" maxlength="40" placeholder="Name, e.g. Pekora"
+               spellcheck="false" autocomplete="off" />
+        <button id="voice-learn">Learn (30 s)</button>
+      </div>
+      <div id="voice-progress"></div>
+      <button id="voice-cancel" hidden>Cancel learning</button>
     </div>
 
     <div id="tab-debug" class="tabpanel" hidden>

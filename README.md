@@ -42,7 +42,7 @@ tab audio ─tabCapture─▶ offscreen document
   (sends one id-tagged PCM16 message per utterance, reads `{jp, en}` back).
 - `offscreen/cue-timer.js` — times each speech window against the page
   video for the subtitle file.
-- `srt.js` — builds the `.srt` from the recorded cues.
+- `srt.js` — builds the `.srt` from the recorded cues (with speaker names).
 - `offscreen/pcm-worklet.js` — 16 kHz Float32→PCM16 chunker with RMS.
 - `content/overlay.js` + `content/overlay.css` — the injected subtitle
   overlay.
@@ -158,6 +158,24 @@ Differences from the Gemini backend:
 
 The server accepts only `chrome-extension://` origins, so web pages can't
 use it. Its README covers pinning your exact extension ID.
+
+### Speaker names (collabs)
+
+With `"speaker_labels": true` in HOLOTLLOCAL, each line gets the name of
+whoever said it: a colored tab on top of the subtitle box, and `Name: `
+before the line in the downloaded `.srt`. Known voices show their name;
+other voices become "Speaker 1", "Speaker 2"… for the session. Names follow
+their line a moment later, so subtitles aren't delayed.
+
+Popup → **Voices** tab (while running on the local backend):
+- type a name → **Learn (30 s)**, and let only that person talk until the
+  progress reaches 30 s of speech;
+- **Save** a "Speaker N" under a name to recognize them from now on;
+- **Delete** a saved voice (click twice).
+
+Profiles from saved clips, tuning and privacy: see HOLOTLLOCAL's README,
+"Speaker names". The profiles are voiceprints of real people and stay in
+HOLOTLLOCAL's folder on your PC.
 
 ## Model
 

@@ -103,6 +103,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       applySettings(msg.settings || {});
       sendResponse({ ok: true });
       return;
+    case "VOICE_COMMAND": {
+      // The reply comes back as a VOICES broadcast from the server.
+      const sent = running && client instanceof LocalPipelineClient &&
+        client.voiceCommand(msg.command);
+      sendResponse(sent ? { ok: true }
+        : { ok: false, error: "Not connected to the local pipeline server" });
+      return;
+    }
   }
 });
 
@@ -276,6 +284,15 @@ function connectLocalClient() {
       // Exact: the server echoes the id each utterance was sent with.
       cueTimer.recordCue(payload.utteranceId ?? cueTimer.latestSeq, payload);
     },
+    // Speaker names (HOLOTLLOCAL speaker_labels): to the overlay, and onto
+    // the line's cue in the subtitle file.
+    onSpeaker: (speaker) => {
+      broadcast({ action: "UPDATE_SPEAKER", payload: speaker });
+      if (speaker.utteranceId !== null && speaker.name) {
+        broadcast({ action: "SPEAKER_CUE", seq: speaker.utteranceId, speaker: speaker.name });
+      }
+    },
+    onVoices: (voices) => broadcast({ action: "VOICES", payload: voices }),
     onStatusChange: broadcastStatus,
     onDebug: (line) => debugLog(line),
   });

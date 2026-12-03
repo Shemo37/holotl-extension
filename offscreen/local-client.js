@@ -3,10 +3,14 @@
 // DeepL / Ollama). The wire protocol is defined in that repo's server.py:
 //   → JSON    {type:"hello", target_lang:"en"|"th"} on open, and again
 //             to switch language (Thai needs the server's Ollama engine)
+//   → JSON    voice commands: {type:"voices"|"enroll"|"enroll_cancel"|
+//             "name_speaker"|"delete_voice", ...} (speaker names)
 //   → binary  one whole utterance: 4-byte little-endian uint32 utterance
 //             id, then PCM16 little-endian mono 16 kHz
 //   ← JSON    {type:"status", status:"loading"|"ready", message}
 //             {type:"subtitle", id, utterance_id, jp, en, confidence}
+//             {type:"speaker", utterance_id, name, color, score}
+//             {type:"voices", available, voices, enrolling, message}
 //             {type:"error", message}   fatal; the server exits after it
 //
 // Whisper decodes whole utterances, so unlike the Gemini Live path nothing
@@ -15,6 +19,15 @@
 
 // Close code the server uses when a newer connection displaces this one.
 export const CLOSE_REPLACED = 4001;
+
+// Voice commands the server understands (popup → Voices tab).
+export const VOICE_COMMANDS = [
+  "voices",
+  "enroll",
+  "enroll_cancel",
+  "name_speaker",
+  "delete_voice",
+];
 
 export class LocalPipelineClient {
   /**
@@ -27,6 +40,10 @@ export class LocalPipelineClient {
    * @param {(sub: {jp: string, en: string, utteranceId: ?number}) => void}
    *   opts.onSubtitleUpdate  utteranceId echoes sendUtterance's id (null
    *   from servers that predate it)
+   * @param {(s: {utteranceId: ?number, name: ?string, color: ?string,
+   *   score: ?number}) => void} [opts.onSpeaker]  who said a line; follows
+   *   its subtitle (name null = unlabeled)
+   * @param {(v: object) => void} [opts.onVoices]  voice list / enrollment
    * @param {(status: string, message?: string) => void} opts.onStatusChange
    * @param {(line: string) => void} [opts.onDebug]
    * @param {typeof WebSocket} [opts.WebSocketImpl]  injectable for tests
@@ -37,6 +54,8 @@ export class LocalPipelineClient {
     this.reconnectDelayMs = opts.reconnectDelayMs ?? 500;
     this.maxConsecutiveFailures = opts.maxConsecutiveFailures ?? 10;
     this.onSubtitleUpdate = opts.onSubtitleUpdate || (() => {});
+    this.onSpeaker = opts.onSpeaker || (() => {});
+    this.onVoices = opts.onVoices || (() => {});
     this.onStatusChange = opts.onStatusChange || (() => {});
     this.onDebug = opts.onDebug || (() => {});
     this.WebSocketImpl = opts.WebSocketImpl || globalThis.WebSocket;
@@ -151,6 +170,22 @@ export class LocalPipelineClient {
           utteranceId: Number.isInteger(msg.utterance_id) ? msg.utterance_id : null,
         });
         return;
+      case "speaker":
+        this.onSpeaker({
+          utteranceId: Number.isInteger(msg.utterance_id) ? msg.utterance_id : null,
+          name: typeof msg.name === "string" && msg.name ? msg.name : null,
+          color: typeof msg.color === "string" ? msg.color : null,
+          score: typeof msg.score === "number" ? msg.score : null,
+        });
+        return;
+      case "voices":
+        this.onVoices({
+          available: msg.available !== false,
+          voices: Array.isArray(msg.voices) ? msg.voices : [],
+          enrolling: msg.enrolling || null,
+          message: msg.message || null,
+        });
+        return;
       case "error":
         this._fail(`Local pipeline: ${msg.message}`);
         return;
@@ -170,6 +205,16 @@ export class LocalPipelineClient {
     new DataView(message.buffer).setUint32(0, utteranceId >>> 0, true);
     message.set(new Uint8Array(pcm16Buffer), 4);
     this.ws.send(message.buffer);
+    return true;
+  }
+
+  /** Send a voice command ({type, ...} with type in VOICE_COMMANDS); the
+   * reply arrives through onVoices. Returns false when not connected or
+   * the type is unknown. */
+  voiceCommand(command) {
+    if (!VOICE_COMMANDS.includes(command?.type)) return false;
+    if (!this.ws || this.ws.readyState !== 1 /* OPEN */) return false;
+    this.ws.send(JSON.stringify(command));
     return true;
   }
 
