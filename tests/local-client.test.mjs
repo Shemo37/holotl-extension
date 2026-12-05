@@ -229,12 +229,14 @@ test("speaker and voices messages reach their callbacks, sanitized", () => {
   sockets[0].message({ type: "speaker", utterance_id: 8, name: null, color: null, score: null });
   sockets[0].message({ type: "voices", available: true, voices: [{ name: "Pekora" }], enrolling: null, message: null });
   sockets[0].message({ type: "voices", available: false, message: "Speaker labels are off" });
+  sockets[0].message({ type: "voices", available: false, loading: true, message: "Loading" });
   assert.deepEqual(speakers, [
     { utteranceId: 7, name: "Pekora", color: "#FF6B6B", score: 0.71 },
     { utteranceId: 8, name: null, color: null, score: null },
   ]);
-  assert.deepEqual(voices[0], { available: true, voices: [{ name: "Pekora" }], enrolling: null, message: null });
-  assert.deepEqual(voices[1], { available: false, voices: [], enrolling: null, message: "Speaker labels are off" });
+  assert.deepEqual(voices[0], { available: true, loading: false, voices: [{ name: "Pekora" }], enrolling: null, message: null });
+  assert.deepEqual(voices[1], { available: false, loading: false, voices: [], enrolling: null, message: "Speaker labels are off" });
+  assert.deepEqual(voices[2], { available: false, loading: true, voices: [], enrolling: null, message: "Loading" });
 });
 
 test("voiceCommand sends known commands only, and only while open", () => {

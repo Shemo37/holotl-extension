@@ -10,7 +10,7 @@
 //   ← JSON    {type:"status", status:"loading"|"ready", message}
 //             {type:"subtitle", id, utterance_id, jp, en, confidence}
 //             {type:"speaker", utterance_id, name, color, score}
-//             {type:"voices", available, voices, enrolling, message}
+//             {type:"voices", available, loading, voices, enrolling, message}
 //             {type:"error", message}   fatal; the server exits after it
 //
 // Whisper decodes whole utterances, so unlike the Gemini Live path nothing
@@ -181,6 +181,7 @@ export class LocalPipelineClient {
       case "voices":
         this.onVoices({
           available: msg.available !== false,
+          loading: msg.loading === true, // voice model loading after Learn
           voices: Array.isArray(msg.voices) ? msg.voices : [],
           enrolling: msg.enrolling || null,
           message: msg.message || null,

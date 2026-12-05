@@ -128,22 +128,112 @@ for (const tab of tabs) {
 // ---- voices tab (HOLOTLLOCAL speaker names) ----
 
 const NOT_RUNNING =
-  "Start the local backend, with \"speaker_labels\": true in HOLOTLLOCAL, " +
-  "to name voices.";
+  "Not connected: pick Local pipeline and press Start first, then learn voices here.";
 const SAFE_COLOR = /^#[0-9a-fA-F]{6}$/;
+// A server message (learned, too short, an error) stays this long, even
+// when the next update has none, so it can actually be read.
+const MESSAGE_HOLD_MS = 20000;
+let heldMessage = null;
+let heldUntil = 0;
+
+function setVoiceStatus(text, kind = "") {
+  const el = $("voices-status");
+  el.textContent = text || "";
+  el.className = kind;
+}
+
+function holdMessage(text) {
+  heldMessage = text;
+  heldUntil = Date.now() + MESSAGE_HOLD_MS;
+  setVoiceStatus(text, messageKind(text));
+}
+
+function messageKind(text) {
+  if (/^Learned /.test(text)) return "done";
+  if (/couldn't|unavailable|need|too short|Not connected|characters/i.test(text)) {
+    return "problem";
+  }
+  return "";
+}
 
 // The server answers every command with a VOICES broadcast (rendered
 // below); only a failure to reach it is reported here.
 async function voiceCommand(command) {
   const res = await chrome.runtime.sendMessage({ action: "VOICE_COMMAND", command });
   if (!res?.ok) {
-    $("voices-status").textContent =
-      res?.error === "Start the local backend first" ? NOT_RUNNING : res?.error || NOT_RUNNING;
+    renderLearning(null, false);
+    holdMessage(
+      res?.error === "Start the local backend first" ? NOT_RUNNING : res?.error || NOT_RUNNING
+    );
   }
   return !!res?.ok;
 }
 
-function renderVoices({ available, voices = [], enrolling, message }) {
+// Progress bar + Learn button: learning, waiting for the voice model, or idle.
+function renderLearning(enrolling, loading) {
+  const busy = !!enrolling || loading;
+  $("voice-learning").hidden = !busy;
+  $("voice-learn").disabled = busy;
+  $("voice-learn").textContent = busy ? "Learning…" : "Learn";
+  const bar = $("voice-bar");
+  if (enrolling) {
+    const { name, collected, target } = enrolling;
+    bar.max = target;
+    bar.value = Math.min(collected, target);
+    $("voice-progress").textContent =
+      collected > 0
+        ? `Learning ${name}: ${Math.round(collected)} / ${Math.round(target)} s of speech`
+        : `Waiting for ${name} to talk… (0 / ${Math.round(target)} s)`;
+  } else if (loading) {
+    bar.removeAttribute("value"); // indeterminate: no progress to show yet
+    $("voice-progress").textContent = "Loading the voice model…";
+  }
+}
+
+function voiceListItem(v, typed) {
+  const li = document.createElement("li");
+  const dot = document.createElement("span");
+  dot.className = "dot";
+  dot.style.background = SAFE_COLOR.test(v.color || "") ? v.color : "#9ca3af";
+  const name = document.createElement("span");
+  name.className = "name";
+  name.textContent = v.name;
+  const kind = document.createElement("span");
+  kind.className = "kind";
+  kind.textContent = v.enrolled ? `${Math.round(v.seconds)}s` : "this session";
+  li.append(dot, name, kind);
+  if (v.enrolled) {
+    // Two clicks: a deleted profile is gone for good.
+    const del = document.createElement("button");
+    del.textContent = "Delete";
+    del.addEventListener("click", () => {
+      if (del.textContent === "Delete") {
+        del.textContent = "Sure?";
+        setTimeout(() => (del.textContent = "Delete"), 3000);
+        return;
+      }
+      voiceCommand({ type: "delete_voice", name: v.name });
+    });
+    li.append(del);
+  } else {
+    const input = document.createElement("input");
+    input.placeholder = "name";
+    input.maxLength = 40;
+    input.dataset.label = v.name;
+    input.value = typed.get(v.name) || "";
+    const save = document.createElement("button");
+    save.textContent = "Save";
+    save.addEventListener("click", () => {
+      if (input.value.trim()) {
+        voiceCommand({ type: "name_speaker", label: v.name, name: input.value.trim() });
+      }
+    });
+    li.append(input, save);
+  }
+  return li;
+}
+
+function renderVoices({ available, loading = false, voices = [], enrolling, message }) {
   const list = $("voices-list");
   // The list is rebuilt on every update (a new "Speaker N", each learning
   // step): keep what the user is typing into a Save field.
@@ -154,65 +244,36 @@ function renderVoices({ available, voices = [], enrolling, message }) {
     ? document.activeElement.dataset.label
     : undefined;
   list.replaceChildren();
-  $("voices-status").textContent =
-    message || (available ? (voices.length ? "" : "No voices yet.") : NOT_RUNNING);
   for (const v of voices) {
-    const li = document.createElement("li");
-    const dot = document.createElement("span");
-    dot.className = "dot";
-    dot.style.background = SAFE_COLOR.test(v.color || "") ? v.color : "#9ca3af";
-    const name = document.createElement("span");
-    name.className = "name";
-    name.textContent = v.name;
-    const kind = document.createElement("span");
-    kind.className = "kind";
-    kind.textContent = v.enrolled ? `${Math.round(v.seconds)}s` : "this session";
-    li.append(dot, name, kind);
-    if (v.enrolled) {
-      // Two clicks: a deleted profile is gone for good.
-      const del = document.createElement("button");
-      del.textContent = "Delete";
-      del.addEventListener("click", () => {
-        if (del.textContent === "Delete") {
-          del.textContent = "Sure?";
-          setTimeout(() => (del.textContent = "Delete"), 3000);
-          return;
-        }
-        voiceCommand({ type: "delete_voice", name: v.name });
-      });
-      li.append(del);
-    } else {
-      const input = document.createElement("input");
-      input.placeholder = "name";
-      input.maxLength = 40;
-      input.dataset.label = v.name;
-      input.value = typed.get(v.name) || "";
-      const save = document.createElement("button");
-      save.textContent = "Save";
-      save.addEventListener("click", () => {
-        if (input.value.trim()) {
-          voiceCommand({ type: "name_speaker", label: v.name, name: input.value.trim() });
-        }
-      });
-      li.append(input, save);
-    }
-    list.append(li);
-    if (!v.enrolled && v.name === focused) li.querySelector("input").focus();
+    list.append(voiceListItem(v, typed));
+    if (!v.enrolled && v.name === focused) list.lastChild.querySelector("input").focus();
   }
-  $("voice-progress").textContent = enrolling
-    ? `Learning ${enrolling.name}: ${Math.round(enrolling.collected)} / ` +
-      `${Math.round(enrolling.target)} s of speech (only ${enrolling.name} talking)`
-    : "";
-  $("voice-cancel").hidden = !enrolling;
+  renderLearning(enrolling, loading);
+  if (message) {
+    holdMessage(message);
+    if (/^Learned /.test(message)) $("voice-name").value = "";
+  } else if (!heldMessage || Date.now() > heldUntil) {
+    heldMessage = null;
+    setVoiceStatus(available && !voices.length && !enrolling ? "No voices learned yet." : "");
+  }
 }
 
-$("voice-learn").addEventListener("click", () => {
+function learnVoice() {
   const name = $("voice-name").value.trim();
   if (!name) {
-    $("voices-status").textContent = "Type a name first.";
+    holdMessage("Type a name first.");
+    $("voice-name").focus();
     return;
   }
+  heldMessage = null;
+  setVoiceStatus("");
   voiceCommand({ type: "enroll", name, seconds: 30 });
+}
+
+$("voice-learn").addEventListener("click", learnVoice);
+$("voice-name").addEventListener("keydown", (e) => {
+  // isComposing: Enter that confirms a Japanese IME conversion isn't a submit.
+  if (e.key === "Enter" && !e.isComposing && !$("voice-learn").disabled) learnVoice();
 });
 
 $("voice-cancel").addEventListener("click", () => voiceCommand({ type: "enroll_cancel" }));
@@ -414,7 +475,10 @@ chrome.runtime.onMessage.addListener((msg) => {
     const { status, message } = msg.payload || {};
     setStatus(message ? `${status}: ${message}` : status, status);
     appendLogLine(`status: ${status}${message ? ` — ${message}` : ""}`);
-    if (status === "error" || status === "stopped") setRunning(false);
+    if (status === "error" || status === "stopped") {
+      setRunning(false);
+      renderLearning(null, false); // the server forgets learning on reconnect
+    }
   } else if (msg?.action === "COST_UPDATE") {
     renderCost(
       msg.payload?.sessionUsd,

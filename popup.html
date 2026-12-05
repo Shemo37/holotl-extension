@@ -188,11 +188,38 @@
       }
 
       /* voices tab */
-      #voices-status,
-      #voice-progress {
+      #voice-steps {
+        margin: 0 0 10px;
+        padding-left: 18px;
         color: #a3a3b2;
         font-size: 12px;
-        margin: 2px 0 6px;
+        line-height: 1.45;
+      }
+      #voice-steps b {
+        color: #e6e6ec;
+      }
+      #voice-progress {
+        color: #e6e6ec;
+        font-size: 12px;
+        margin: 4px 0 0;
+      }
+      #voice-bar {
+        width: 100%;
+        height: 8px;
+        margin-top: 8px;
+        accent-color: #16a34a;
+      }
+      #voices-status {
+        min-height: 1.2em;
+        color: #a3a3b2;
+        font-size: 12px;
+        margin: 8px 0;
+      }
+      #voices-status.done {
+        color: #4ade80;
+      }
+      #voices-status.problem {
+        color: #facc15;
       }
       #voices-list {
         list-style: none;
@@ -228,10 +255,14 @@
         padding: 3px 5px;
       }
       #voices-list button,
-      #voice-learn,
       #voice-cancel {
         background: #3b3b4a;
         padding: 4px 8px;
+        font-size: 12px;
+      }
+      #voice-learn {
+        background: #16a34a;
+        padding: 4px 12px;
         font-size: 12px;
       }
       #voice-cancel {
@@ -365,16 +396,25 @@
     </div>
 
     <div id="tab-voices" class="tabpanel" hidden>
-      <div id="voices-status"></div>
-      <ul id="voices-list"></ul>
+      <ol id="voice-steps">
+        <li>Pick <b>Local pipeline</b>, open a stream where <b>only that person</b> talks, and press <b>Start</b>.</li>
+        <li>Type their name and press <b>Learn</b>.</li>
+        <li>Let them talk until the bar is full (30 s of speech). Short lines don't count.</li>
+      </ol>
       <label for="voice-name">Learn a voice</label>
       <div class="row">
         <input id="voice-name" type="text" maxlength="40" placeholder="Name, e.g. Pekora"
                spellcheck="false" autocomplete="off" />
-        <button id="voice-learn">Learn (30 s)</button>
+        <button id="voice-learn">Learn</button>
       </div>
-      <div id="voice-progress"></div>
-      <button id="voice-cancel" hidden>Cancel learning</button>
+      <div id="voice-learning" hidden>
+        <progress id="voice-bar" max="30"></progress>
+        <div id="voice-progress"></div>
+        <button id="voice-cancel">Cancel learning</button>
+      </div>
+      <div id="voices-status" role="status" aria-live="polite"></div>
+      <label>Known voices</label>
+      <ul id="voices-list"></ul>
     </div>
 
     <div id="tab-debug" class="tabpanel" hidden>
