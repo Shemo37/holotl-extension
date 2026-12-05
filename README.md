@@ -161,17 +161,23 @@ use it. Its README covers pinning your exact extension ID.
 
 ### Speaker names (collabs)
 
-With `"speaker_labels": true` in HOLOTLLOCAL, each line gets the name of
-whoever said it: a colored tab on top of the subtitle box, and `Name: `
-before the line in the downloaded `.srt`. Known voices show their name;
-other voices become "Speaker 1", "Speaker 2"… for the session. Names follow
-their line a moment later, so subtitles aren't delayed.
+Each line gets the name of whoever said it: a colored tab on top of the
+subtitle box, and `Name: ` before the line in the downloaded `.srt`. Known
+voices show their name; other voices become "Speaker 1", "Speaker 2"… for
+the session. Names follow their line a moment later, so subtitles aren't
+delayed.
 
-Popup → **Voices** tab (while running on the local backend):
-- type a name → **Learn (30 s)**, and let only that person talk until the
-  progress reaches 30 s of speech;
-- **Save** a "Speaker N" under a name to recognize them from now on;
-- **Delete** a saved voice (click twice).
+Popup → **Voices** tab:
+1. Pick **Local pipeline**, open a stream where only that person talks,
+   and press **Start**.
+2. Type their name → **Learn**. The first time, this also turns speaker
+   names on in HOLOTLLOCAL (no restart).
+3. Let them talk until the bar is full (30 s of speech). Lines under 1.5 s
+   don't count, and the tab says so. It shows **Learned …** when done.
+
+Also in the tab: **Save** a "Speaker N" under a name to recognize them from
+now on, or **Delete** a saved voice (click twice). Messages (done, too
+short, what to install) stay for 20 s so you can read them.
 
 Profiles from saved clips, tuning and privacy: see HOLOTLLOCAL's README,
 "Speaker names". The profiles are voiceprints of real people and stay in
